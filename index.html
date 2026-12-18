@@ -158,6 +158,23 @@ dialog::backdrop{background:rgba(10,10,20,.55)}
 .cal b{font-weight:900}
 .cal .row .btn{flex:1 1 140px}
 .hint{font-size:13px!important}
+.opts{background:var(--card);border-radius:18px;padding:4px 14px;margin-top:10px}
+.sw{display:flex;align-items:center;gap:12px;min-height:56px;font-weight:800;cursor:pointer}
+.sw+.sw{border-top:2px solid var(--line)}
+.sw span{flex:1}.sw small{display:block;font-weight:700;color:var(--mute);font-size:13px}
+.sw input{appearance:none;-webkit-appearance:none;flex:none;width:52px;height:32px;border-radius:20px;background:var(--line);position:relative;margin:0;cursor:pointer;transition:background .15s}
+.sw input::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .15s}
+.sw input:checked{background:var(--brand2)}.sw input:checked::after{transform:translateX(20px)}
+.agt{background:var(--card);border-radius:18px;padding:8px 14px 12px;margin-top:10px}
+.agr{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr));align-items:center;min-height:40px;border-bottom:1px solid var(--line);font-weight:800}
+.agr:last-of-type{border-bottom:0}
+.agr>*{text-align:center}.agr>:first-child{text-align:left}
+.agr.hd{font-size:13px;color:var(--mute);min-height:32px}
+.agr.zero{color:var(--mute);font-weight:700}
+.agr .nb{font-size:18px}
+.agt .btn{margin-top:8px;width:100%}
+.age{flex:none;border:0;border-radius:20px;padding:3px 10px;min-height:32px;font-size:13px;font-weight:800;background:var(--bg);color:var(--ink);border:2px solid var(--line)}
+#kidA{flex:0 0 96px}
 .note{color:var(--mute);font-size:14px;font-weight:700;margin-top:18px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -516,15 +533,31 @@ function renderList(l){
 
 const fmtDate=d=>{try{const[y,m,dd]=d.split('-').map(Number);return new Date(y,m-1,dd).toLocaleDateString('bg-BG',{day:'numeric',month:'long'})}catch{return d}};
 
-function renderEvent(l){
+const DEF_AGES=[[0,4],[5,7],[8,9],[10,12],[13,18]];
+const agLbl=a=>a[0]===a[1]?a[0]+' г.':a[0]+'–'+a[1]+' г.';
+function ageGroups(l){
+  const gs=(l.ages&&l.ages.length?l.ages:DEF_AGES).map(a=>({a,lbl:agLbl(a),m:0,f:0}));
+  const none={lbl:'Без възраст',m:0,f:0},out={lbl:'Извън групите',m:0,f:0};
+  (l.kids||[]).forEach(k=>{let t;if(k.age==null||k.age==='')t=none;else t=gs.find(x=>k.age>=x.a[0]&&k.age<=x.a[1])||out;t[k.g==='f'?'f':'m']++});
+  return [...gs,...[out,none].filter(x=>x.m+x.f)];
+}
+function evDefaults(l){
   l.kids=l.kids||[];l.gifts=l.gifts||{m:'',f:'',spare:0};
-  const s=stats(l),g=l.gifts,spare=+g.spare||0,gen=l._g||'m';
+  if(l.useGifts===undefined)l.useGifts=!!(l.gifts.m||l.gifts.f||+l.gifts.spare||l.kids.some(k=>k.gift));
+  if(l.useAges===undefined)l.useAges=l.kids.some(k=>k.age!=null&&k.age!=='');
+  if(!l.ages)l.ages=DEF_AGES.map(a=>[...a]);
+}
+function renderEvent(l){
+  evDefaults(l);
+  const s=stats(l),g=l.gifts,spare=+g.spare||0,gen=l._g||'m',UG=l.useGifts,UA=l.useAges;
   const kidRow=k=>`<li class="it kid" style="border-left-color:${k.g==='m'?'var(--boy)':'var(--girl)'}">
-    <span class="tx" style="padding-left:12px">${esc(k.name)}</span>
+    <button class="tx" data-ke="${k.id}" style="padding-left:12px">${esc(k.name)}</button>
+    ${UA?`<button class="age" data-ke="${k.id}" aria-label="Възраст">${k.age!=null&&k.age!==''?esc(k.age)+' г.':'? г.'}</button>`:''}
     <button class="g" data-kg="${k.id}" style="background:${k.g==='m'?'var(--boy)':'var(--girl)'}" aria-label="Смени пола">${k.g==='m'?'Момче':'Момиче'}</button>
-    <button class="gv" data-kv="${k.id}" aria-pressed="${!!k.gift}">${k.gift?'Подарък ✓':'Подарък'}</button>
+    ${UG?`<button class="gv" data-kv="${k.id}" aria-pressed="${!!k.gift}">${k.gift?'Подарък ✓':'Подарък'}</button>`:''}
     <button class="x" data-kd="${k.id}" aria-label="Премахни">${IC.x}</button></li>`;
   const given=l.kids.filter(k=>k.gift).length;
+  const groups=UA?ageGroups(l):[];
   $('app').innerHTML=head(l)+`<main class="wrap">
     <div class="meta"><input class="in" type="date" id="evDate" aria-label="Дата" value="${esc(l.date||'')}"><input class="in" id="evPlace" placeholder="Място" aria-label="Място" value="${esc(l.place||'')}" maxlength="80"></div>
     <div class="count">
@@ -532,17 +565,26 @@ function renderEvent(l){
       <div class="cn" style="background:var(--boy)"><div class="n">${s.boys}</div><div class="l">${s.boys===1?'момче':'момчета'}</div></div>
       <div class="cn" style="background:var(--girl)"><div class="n">${s.girls}</div><div class="l">${s.girls===1?'момиче':'момичета'}</div></div>
     </div>
-    <div class="gift">
+    <div class="opts">
+      <label class="sw"><span>Възрастови групи<small>Колко момчета и момичета има на всяка възраст</small></span><input type="checkbox" id="oAges" ${UA?'checked':''}></label>
+      <label class="sw"><span>Подаръци<small>Какво да купиш и на кого е даден</small></span><input type="checkbox" id="oGifts" ${UG?'checked':''}></label>
+    </div>
+    ${UA?`<div class="agt">
+      <div class="agr hd"><span>Възраст</span><span style="color:var(--boy)">Момчета</span><span style="color:var(--girl)">Момичета</span><span>Общо</span></div>
+      ${groups.map(x=>`<div class="agr ${x.m+x.f?'':'zero'}"><span>${esc(x.lbl)}</span><span class="nb" style="${x.m?'color:var(--boy)':''}">${x.m}</span><span class="nb" style="${x.f?'color:var(--girl)':''}">${x.f}</span><span class="nb">${x.m+x.f}</span></div>`).join('')}
+      <button type="button" class="btn ghost" id="bAges">Промени групите</button>
+    </div>`:''}
+    ${UG?`<div class="gift">
       <label for="gM">Подаръци за момчета</label>
       <div class="gline"><span class="need" style="color:var(--boy)">${s.boys} ×</span><input class="in" id="gM" placeholder="какъв подарък, напр. кола" value="${esc(g.m)}" maxlength="80"></div>
       <label for="gF">Подаръци за момичета</label>
       <div class="gline"><span class="need" style="color:var(--girl)">${s.girls} ×</span><input class="in" id="gF" placeholder="какъв подарък, напр. кукла" value="${esc(g.f)}" maxlength="80"></div>
       <div class="gline"><label for="gS" style="flex:1">Резервни подаръци (за изненадващи гости)</label><input class="in" id="gS" type="number" min="0" max="99" inputmode="numeric" value="${spare}" style="flex:0 0 90px"></div>
       <div class="gtot">Общо за купуване: ${s.kids+spare} <span>· раздадени ${given} от ${s.kids}</span></div>
-    </div>
+    </div>`:''}
     <h2>Деца <small>${s.kids}</small></h2>
     <form class="add" id="fKid">
-      <div class="row"><input class="in" id="kidN" placeholder="Име на детето" autocomplete="off" maxlength="60" enterkeyhint="done"><button class="btn" aria-label="Добави дете">${IC.plus.replace('<svg','<svg width="22" height="22"')}</button></div>
+      <div class="row"><input class="in" id="kidN" placeholder="Име на детето" autocomplete="off" maxlength="60" enterkeyhint="${UA?'next':'done'}">${UA?`<input class="in" id="kidA" type="number" min="0" max="18" inputmode="numeric" placeholder="Год." aria-label="Възраст">`:''}<button class="btn" aria-label="Добави дете">${IC.plus.replace('<svg','<svg width="22" height="22"')}</button></div>
       <div class="seg" role="group" aria-label="Пол"><button type="button" data-ng="m" aria-pressed="${gen==='m'}" style="flex:1;${gen==='m'?'background:var(--boy)':''}">Момче</button><button type="button" data-ng="f" aria-pressed="${gen==='f'}" style="flex:1;${gen==='f'?'background:var(--girl)':''}">Момиче</button></div>
     </form>
     <ul class="items">${l.kids.map(kidRow).join('')}</ul>
@@ -552,14 +594,31 @@ function renderEvent(l){
   const upd=(fn)=>e=>{fn(e.target.value);save()};
   $('evDate').onchange=upd(v=>l.date=v);
   $('evPlace').oninput=upd(v=>l.place=v);
-  $('gM').oninput=upd(v=>g.m=v);$('gF').oninput=upd(v=>g.f=v);
-  $('gS').onchange=e=>{g.spare=Math.max(0,Math.min(99,parseInt(e.target.value)||0));save();render()};
-  $('fKid').onsubmit=e=>{e.preventDefault();const v=$('kidN').value.trim();if(!v)return;l.kids.push({id:uid(),name:v,g:l._g||'m',gift:false});save();render();$('kidN').focus()};
-  document.querySelectorAll('[data-ng]').forEach(b=>b.onclick=()=>{l._g=b.dataset.ng;const v=$('kidN').value;save();render();$('kidN').value=v;$('kidN').focus()});
+  $('oAges').onchange=e=>{l.useAges=e.target.checked;save();render()};
+  $('oGifts').onchange=e=>{l.useGifts=e.target.checked;save();render()};
+  if(UG){$('gM').oninput=upd(v=>g.m=v);$('gF').oninput=upd(v=>g.f=v);
+    $('gS').onchange=e=>{g.spare=Math.max(0,Math.min(99,parseInt(e.target.value)||0));save();render()}}
+  if(UA){$('bAges').onclick=()=>editAges(l);
+    $('kidN').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('kidA').focus()}}}
+  const ageVal=v=>{const n=parseInt(v);return isNaN(n)?null:Math.max(0,Math.min(99,n))};
+  $('fKid').onsubmit=e=>{e.preventDefault();const v=$('kidN').value.trim();if(!v){$('kidN').focus();return}
+    l.kids.push({id:uid(),name:v,g:l._g||'m',gift:false,age:UA?ageVal($('kidA').value):null});save();render();$('kidN').focus()};
+  document.querySelectorAll('[data-ng]').forEach(b=>b.onclick=()=>{l._g=b.dataset.ng;const v=$('kidN').value,a=UA?$('kidA').value:'';save();render();$('kidN').value=v;if(UA)$('kidA').value=a;$('kidN').focus()});
   const kid=id=>l.kids.find(k=>k.id===id);
   document.querySelectorAll('[data-kg]').forEach(b=>b.onclick=()=>{const k=kid(b.dataset.kg);k.g=k.g==='m'?'f':'m';save();render()});
   document.querySelectorAll('[data-kv]').forEach(b=>b.onclick=()=>{const k=kid(b.dataset.kv);k.gift=!k.gift;save();render()});
+  document.querySelectorAll('[data-ke]').forEach(b=>b.onclick=()=>{const k=kid(b.dataset.ke);
+    ask('Промени','',[{t:'Отказ',cls:'sec'},{t:'Запази',fn:()=>{const n=$('askIn').value.trim();if(n)k.name=n;if($('askAge'))k.age=ageVal($('askAge').value);save();render()}}]);
+    $('askP').innerHTML=`<span class="row"><input class="in" id="askIn" maxlength="60" aria-label="Име">${UA?`<input class="in" id="askAge" type="number" min="0" max="18" inputmode="numeric" placeholder="Год." aria-label="Възраст" style="flex:0 0 96px">`:''}</span>`;
+    $('askIn').value=k.name;if(UA)$('askAge').value=k.age??'';(UA&&b.classList.contains('age')?$('askAge'):$('askIn')).focus()});
   document.querySelectorAll('[data-kd]').forEach(b=>b.onclick=()=>{const idx=l.kids.findIndex(k=>k.id===b.dataset.kd);const [rm]=l.kids.splice(idx,1);save();render();toast(rm.name+' е премахнат(а)',()=>l.kids.splice(idx,0,rm))});
+}
+function editAges(l){
+  ask('Възрастови групи','',[{t:'По подразбиране',cls:'sec',fn:()=>{l.ages=DEF_AGES.map(a=>[...a]);save();render()}},{t:'Запази',fn:()=>{
+    const gs=$('askIn').value.split(/[,;\n]+/).map(x=>x.match(/(\d+)\s*(?:[-–—]\s*(\d+))?/)).filter(Boolean).map(m=>{const a=+m[1],b=m[2]?+m[2]:a;return[Math.min(a,b),Math.max(a,b)]}).sort((x,y)=>x[0]-y[0]);
+    if(gs.length){l.ages=gs;save();render()}else toast('Не разбрах групите. Пример: 0-4, 5-7, 10-12')}}]);
+  $('askP').innerHTML=`<span style="display:grid;gap:8px">Напиши групите, разделени със запетая. Пример: 0-4, 5-7, 8-9, 10-12, 13-18<input class="in" id="askIn" aria-label="Групи"></span>`;
+  $('askIn').value=l.ages.map(a=>a[0]===a[1]?a[0]:a[0]+'-'+a[1]).join(', ');$('askIn').focus();
 }
 
 function bindHead(l){
@@ -588,7 +647,7 @@ document.querySelectorAll('.kd').forEach(b=>b.onclick=()=>{newKind=b.dataset.k;s
 $('fNew').onsubmit=e=>{e.preventDefault();$('dNew').close();createList(newKind,$('newName').value.trim()||(newKind==='event'?'Събитие':'Задачи'))};
 function createList(type,name){
   const l={id:uid(),name,type,items:[],created:Date.now()};
-  if(type==='event'){l.kids=[];l.gifts={m:'',f:'',spare:0};l.date='';l.place=''}
+  if(type==='event'){l.kids=[];l.gifts={m:'',f:'',spare:0};l.date='';l.place='';l.useGifts=false;l.useAges=false;l.ages=DEF_AGES.map(a=>[...a])}
   S.lists.unshift(l);save();location.hash='l-'+l.id;
 }
 
@@ -597,14 +656,16 @@ const b64e=s=>{const b=new TextEncoder().encode(s);let bin='';b.forEach(x=>bin+=
 const b64d=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');const bin=atob(s);return new TextDecoder().decode(Uint8Array.from(bin,c=>c.charCodeAt(0)))};
 function packList(l){
   const o={v:1,id:l.id,n:l.name,y:l.type==='event'?'e':'t',i:l.items.map(i=>{const a=[i.text,i.pri,i.done?1:0];if(i.due)a.push(i.due,i.time||'');return a})};
-  if(l.type==='event'){o.k=(l.kids||[]).map(k=>[k.name,k.g,k.gift?1:0]);o.g=[l.gifts?.m||'',l.gifts?.f||'',+l.gifts?.spare||0];o.d=l.date||'';o.p=l.place||''}
+  if(l.type==='event'){evDefaults(l);o.k=(l.kids||[]).map(k=>[k.name,k.g,k.gift?1:0,k.age??null]);o.o=[l.useGifts?1:0,l.useAges?1:0];o.a=l.ages;o.g=[l.gifts?.m||'',l.gifts?.f||'',+l.gifts?.spare||0];o.d=l.date||'';o.p=l.place||''}
   return b64e(JSON.stringify(o));
 }
 function unpack(code){
   const o=JSON.parse(b64d(code));if(!o||o.v!==1||typeof o.n!=='string')throw 0;
   const l={id:String(o.id||uid()).replace(/[^a-z0-9]/g,'')||uid(),name:o.n.slice(0,80),type:o.y==='e'?'event':'tasks',created:Date.now(),
     items:(o.i||[]).map((x,n)=>({id:uid(),text:String(x[0]).slice(0,200),pri:[1,2,3,4].includes(x[1])?x[1]:2,done:!!x[2],t:Date.now()+n,due:/^\d{4}-\d{2}-\d{2}$/.test(x[3])?x[3]:'',time:/^\d{2}:\d{2}$/.test(x[4])&&x[3]?x[4]:''}))};
-  if(l.type==='event'){l.kids=(o.k||[]).map(x=>({id:uid(),name:String(x[0]).slice(0,60),g:x[1]==='f'?'f':'m',gift:!!x[2]}));
+  if(l.type==='event'){l.kids=(o.k||[]).map(x=>({id:uid(),name:String(x[0]).slice(0,60),g:x[1]==='f'?'f':'m',gift:!!x[2],age:Number.isFinite(x[3])?Math.max(0,Math.min(99,Math.round(x[3]))):null}));
+    if(Array.isArray(o.o)){l.useGifts=!!o.o[0];l.useAges=!!o.o[1]}
+    if(Array.isArray(o.a)){const a=o.a.filter(x=>Array.isArray(x)&&Number.isFinite(x[0])&&Number.isFinite(x[1])).map(x=>[x[0],x[1]]);if(a.length)l.ages=a}
     const g=o.g||[];l.gifts={m:String(g[0]||''),f:String(g[1]||''),spare:+g[2]||0};l.date=String(o.d||'');l.place=String(o.p||'')}
   return l;
 }
@@ -615,10 +676,12 @@ function shareText(l){
     if(l.date||l.place)L.push([l.date&&fmtDate(l.date),l.place].filter(Boolean).join(', '));
     L.push('',`Деца: ${s.kids} (${s.boys} момчета, ${s.girls} момичета)`);
     const g=l.gifts||{};
-    if(g.m)L.push(`Подаръци за момчета: ${s.boys} × ${g.m}`);
+    evDefaults(l);
+    if(l.useAges){L.push('','По възраст:');ageGroups(l).filter(x=>x.m+x.f).forEach(x=>L.push(`${x.lbl}: ${plural(x.m,'момче','момчета')}, ${plural(x.f,'момиче','момичета')}`))}
+    if(l.useGifts){L.push('');if(g.m)L.push(`Подаръци за момчета: ${s.boys} × ${g.m}`);
     if(g.f)L.push(`Подаръци за момичета: ${s.girls} × ${g.f}`);
-    if(+g.spare)L.push(`Резервни: ${g.spare}`);
-    if(s.kids){L.push('');l.kids.forEach(k=>L.push(`${k.g==='m'?'👦':'👧'} ${k.name}${k.gift?' ✓':''}`))}
+    if(+g.spare)L.push(`Резервни: ${g.spare}`);L.push(`Общо подаръци: ${s.kids+(+g.spare||0)}`)}
+    if(s.kids){L.push('');l.kids.forEach(k=>L.push(`${k.g==='m'?'👦':'👧'} ${k.name}${l.useAges&&k.age!=null?', '+k.age+' г.':''}${l.useGifts&&k.gift?' ✓':''}`))}
     if(l.items.length)L.push('','Задачи:');
   }else L.push('');
   sortItems(l.items).forEach(i=>L.push(`${i.done?'✅':'⬜'} ${i.text}${i.due?' – '+dueText(i):''}${i.pri<=2&&!i.done?' ('+PRI[i.pri].n+')':''}`));
