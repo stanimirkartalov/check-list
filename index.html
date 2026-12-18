@@ -133,6 +133,31 @@ dialog::backdrop{background:rgba(10,10,20,.55)}
 .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#16161d;color:#fff;border-radius:14px;padding:10px 10px 10px 16px;display:flex;gap:12px;align-items:center;font-weight:700;z-index:20;max-width:calc(100% - 24px);box-shadow:0 8px 24px rgba(0,0,0,.3)}
 .toast button{background:var(--acc);color:#1a1a1a;border:0;border-radius:10px;min-height:40px;padding:0 12px;font-weight:900}
 .toast[hidden]{display:none}
+.due{display:block;font-size:13px;font-weight:800;color:var(--mute);margin-top:1px}
+.due.today{color:var(--brand2)}.due.late{color:var(--p1)}
+.lname{display:block;font-size:12px;font-weight:700;color:var(--mute)}
+.drow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.drow .in{flex:1 1 120px;min-height:44px;padding:6px 10px}
+.drow .pc{background:var(--bg);border-color:var(--line)}
+.wk{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.wd{border:0;background:var(--card);border-radius:14px;padding:8px 0 6px;display:grid;justify-items:center;gap:1px;color:var(--ink);min-height:64px}
+.wd .a{font-size:12px;font-weight:800;color:var(--mute)}
+.wd .b{font-size:19px;font-weight:900;line-height:1.1}
+.wd .c{font-size:11px;font-weight:900;min-height:16px;color:var(--brand2)}
+.wd.td{background:var(--brand);color:#fff}.wd.td .a,.wd.td .c{color:#fff}
+.wd.late .c{color:var(--p1)}
+.wcard{background:var(--card);border-radius:18px;padding:12px;margin-top:16px;display:block;width:100%;border:0;text-align:left;color:var(--ink)}
+.wcard .wd{background:var(--bg)}.wcard .wd.td{background:var(--brand)}
+.wcard .h{display:flex;justify-content:space-between;align-items:center;font-weight:900;font-size:17px;margin:0 2px 10px}
+.wcard .h span{font-size:14px;color:var(--brand2);font-weight:800}
+.dayh{display:flex;align-items:center;gap:8px;margin:22px 0 8px}
+.dayh h2{margin:0;flex:1}
+.dayh .btn{min-height:40px;padding:6px 12px;font-size:14px}
+.none{color:var(--mute);font-weight:700;font-size:14px;margin:0}
+.cal{border-top:2px solid var(--line);padding-top:12px;display:grid;gap:8px}
+.cal b{font-weight:900}
+.cal .row .btn{flex:1 1 140px}
+.hint{font-size:13px!important}
 .note{color:var(--mute);font-size:14px;font-weight:700;margin-top:18px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -182,6 +207,29 @@ dialog::backdrop{background:rgba(10,10,20,.55)}
   </div>
 </div></dialog>
 
+<dialog id="dEdit"><form class="dl" id="fEdit">
+  <h3>Задача</h3>
+  <input class="in" id="eT" maxlength="200" aria-label="Текст на задачата">
+  <div class="pris" id="eP"></div>
+  <div class="drow"><input class="in" type="date" id="eD" aria-label="Дата"><input class="in" type="time" id="eH" aria-label="Час"><button type="button" class="pc" id="eX">Без дата</button></div>
+  <div class="cal">
+    <b>Напомни ми</b>
+    <select class="in" id="eR" aria-label="Кога да напомни">
+      <option value="0">В момента на задачата</option><option value="15">15 минути преди</option><option value="30">30 минути преди</option><option value="60">1 час преди</option><option value="1440">1 ден преди</option>
+    </select>
+    <div class="row"><button type="button" class="btn y" id="eG">Google Календар</button><button type="button" class="btn sec" id="eI">Календар на телефона</button></div>
+    <p class="hint" id="eHint"></p>
+  </div>
+  <div class="acts"><button type="button" class="btn sec" data-close>Отказ</button><button class="btn">Запази</button></div>
+</form></dialog>
+
+<dialog id="dDay"><form class="dl" id="fDay">
+  <h3 id="dayT">Нова задача</h3>
+  <input class="in" id="dayN" placeholder="Какво трябва да се направи?" maxlength="200" autocomplete="off">
+  <div class="drow"><input class="in" type="time" id="dayH" aria-label="Час"><select class="in" id="dayL" aria-label="В кой списък"></select></div>
+  <div class="acts"><button type="button" class="btn sec" data-close>Отказ</button><button class="btn">Добави</button></div>
+</form></dialog>
+
 <div class="toast" id="toast" hidden role="status"><span id="toastT"></span><button id="toastB" hidden>Върни</button></div>
 
 <script>
@@ -228,7 +276,26 @@ function ask(title,text,buttons){
 }
 
 /* ---------- helpers ---------- */
-function sortItems(items){return [...items].sort((a,b)=>(a.done-b.done)||(a.pri-b.pri)||(a.t-b.t))}
+const dk=i=>(i.due||'9999')+(i.time||'99');
+function sortItems(items){return [...items].sort((a,b)=>(a.done-b.done)||(a.pri-b.pri)||(dk(a)<dk(b)?-1:dk(a)>dk(b)?1:0)||(a.t-b.t))}
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const pd=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const tdy=()=>ymd(new Date());
+const addD=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return ymd(d)};
+const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function dueText(i){
+  if(!i.due)return'';const t=tdy();let x;
+  if(i.due===t)x='Днес';else if(i.due===addD(t,1))x='Утре';else if(i.due===addD(t,-1))x='Вчера';
+  else x=pd(i.due).toLocaleDateString('bg-BG',{weekday:'short',day:'numeric',month:'short'});
+  return x+(i.time?' · '+i.time:'');
+}
+function dueLabel(i){
+  if(!i.due)return'';const t=tdy(),late=!i.done&&i.due<t;
+  return `<span class="due ${late?'late':i.due===t?'today':''}">${esc(dueText(i))}${late?' · просрочено':''}</span>`;
+}
+const allItems=()=>S.lists.flatMap(l=>l.items.map(i=>({i,l})));
+let drafts={};
 function stats(l){
   const it=l.items||[],done=it.filter(i=>i.done).length;
   const kids=l.kids||[],boys=kids.filter(k=>k.g==='m').length;
@@ -241,6 +308,7 @@ const today=()=>new Date().toLocaleDateString('bg-BG',{weekday:'long',day:'numer
 function render(){
   const l=cur();
   if(location.hash&&!l&&location.hash.startsWith('#l-')){history.replaceState(null,'',location.pathname+location.search);}
+  if(location.hash==='#week')return renderWeek();
   l?renderList(l):renderHome();
 }
 
@@ -264,15 +332,17 @@ function renderHome(){
   document.title='Чеклист';
   const tasks=S.lists.filter(l=>l.type!=='event'),events=S.lists.filter(l=>l.type==='event');
   const openCount=tasks.reduce((a,l)=>a+l.items.filter(i=>!i.done).length,0);
+  const t=tdy(),open=allItems().filter(x=>!x.i.done),todayN=open.filter(x=>x.i.due===t).length,lateN=open.filter(x=>x.i.due&&x.i.due<t).length;
   $('app').innerHTML=`
   <header><div class="wrap"><div style="flex:1"><h1>Чеклист</h1></div>
     <button class="hb" id="bImp" aria-label="Внеси получен списък">${IC.inbox}<span>Внеси</span></button></div></header>
-  <div class="hero"><div class="wrap"><p class="big">${openCount?plural(openCount,'задача','задачи'):'Свободен ден'}</p><p>${esc(today())}${openCount?' · остават за отмятане':''}</p></div></div>
+  <div class="hero"><div class="wrap"><p class="big">${openCount?plural(openCount,'задача','задачи'):'Свободен ден'}</p><p>${esc(today())}${openCount?' · остават за отмятане':''}${todayN?' · '+todayN+' за днес':''}${lateN?' · '+lateN+' просрочени':''}</p></div></div>
   <main class="wrap">
     ${S.lists.length?'':`<div class="empty"><p>Започни с един от тези списъци:</p><div class="quick">
       <button class="btn" data-quick="tasks|Задачи за днес">Задачи за днес</button>
       <button class="btn sec" data-quick="tasks|Задачи за седмицата">Задачи за седмицата</button>
       <button class="btn sec" data-quick="event|Детско парти">Събиране за деца</button></div></div>`}
+    ${S.lists.length?`<button class="wcard" id="bWeek"><div class="h">Тази седмица<span>Отвори ›</span></div>${weekStrip(0,false)}</button>`:''}
     ${tasks.length?`<h2>Задачи <small>${tasks.length}</small></h2><div class="cards">${tasks.map(listCard).join('')}</div>`:''}
     ${events.length?`<h2>Събития <small>${events.length}</small></h2><div class="cards">${events.map(listCard).join('')}</div>`:''}
     <p class="note">Списъците се пазят само на този телефон. За да пратиш някой на друг човек, отвори го и натисни „Изпрати“.</p>
@@ -281,6 +351,7 @@ function renderHome(){
   $('bNew').onclick=openNew;
   $('bImp').onclick=()=>{$('impText').value='';$('impErr').hidden=true;$('dImp').showModal()};
   document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>location.hash='l-'+b.dataset.open);
+  $('bWeek')&&($('bWeek').onclick=()=>{weekOff=0;location.hash='week'});
   document.querySelectorAll('[data-quick]').forEach(b=>b.onclick=()=>{const[k,n]=b.dataset.quick.split('|');createList(k,n)});
 }
 
@@ -293,18 +364,24 @@ function head(l){
   </div></header>`;
 }
 
+function itemRow(i,l,showList){
+  const k=l.id+'|'+i.id;
+  return `<li class="it ${i.done?'done':''}" style="border-left-color:${PRI[i.pri].c}">
+    <button class="ck" data-ck="${k}" aria-label="${i.done?'Размаркирай':'Отметни'}"><span>${IC.check}</span></button>
+    <button class="tx" data-ed="${k}">${showList?`<span class="lname">${esc(l.name)}</span>`:''}${esc(i.text)}${dueLabel(i)}</button>
+    <button class="tag" data-pri="${k}" style="background:${PRI[i.pri].c}" aria-label="Смени приоритета">${PRI[i.pri].n}</button>
+    <button class="x" data-del="${k}" aria-label="Изтрий">${IC.x}</button></li>`;
+}
 function itemsBlock(l,title){
   const s=stats(l),sorted=sortItems(l.items),open=sorted.filter(i=>!i.done),done=sorted.filter(i=>i.done);
   const pri=l._pri||2;
-  const row=i=>`<li class="it ${i.done?'done':''}" style="border-left-color:${PRI[i.pri].c}">
-    <button class="ck" data-ck="${i.id}" aria-label="${i.done?'Размаркирай':'Отметни'}"><span>${IC.check}</span></button>
-    <button class="tx" data-ed="${i.id}">${esc(i.text)}</button>
-    <button class="tag" data-pri="${i.id}" style="background:${PRI[i.pri].c}" aria-label="Смени приоритета">${PRI[i.pri].n}</button>
-    <button class="x" data-del="${i.id}" aria-label="Изтрий">${IC.x}</button></li>`;
+  const row=i=>itemRow(i,l,false);
+  const dr=drafts[l.id]||{d:'',h:''};
   return `${title?`<h2>${title} <small>${s.total?s.done+' / '+s.total:''}</small></h2>`:''}
   <form class="add" id="fAdd">
     <div class="row"><input class="in" id="addT" placeholder="Нова задача…" autocomplete="off" maxlength="200" enterkeyhint="done"><button class="btn" aria-label="Добави">${IC.plus.replace('<svg','<svg width="22" height="22"')}</button></div>
     <div class="pris">${[1,2,3,4].map(p=>`<button type="button" class="pc" data-np="${p}" aria-pressed="${p===pri}" style="${p===pri?'background:'+PRI[p].c:''}"><b style="background:${PRI[p].c}"></b>${PRI[p].n}</button>`).join('')}</div>
+    <div class="drow"><button type="button" class="pc" data-qd="0">Днес</button><button type="button" class="pc" data-qd="1">Утре</button><input class="in" type="date" id="addD" aria-label="Дата (по желание)" value="${esc(dr.d)}"><input class="in" type="time" id="addH" aria-label="Час (по желание)" value="${esc(dr.h)}"></div>
   </form>
   <ul class="items">${open.map(row).join('')}</ul>
   ${done.length?`<button class="donebar" id="tDone">${showDone[l.id]?'Скрий':'Покажи'} отметнатите (${done.length})</button>${showDone[l.id]?`<ul class="items">${done.map(row).join('')}</ul>`:''}`:''}`;
@@ -312,22 +389,123 @@ function itemsBlock(l,title){
 
 function bindItems(l){
   $('fAdd').onsubmit=e=>{e.preventDefault();const v=$('addT').value.trim();if(!v)return;
-    l.items.push({id:uid(),text:v,pri:l._pri||2,done:false,t:Date.now()});save();render();$('addT').focus()};
+    const dr=drafts[l.id]||{};l.items.push({id:uid(),text:v,pri:l._pri||2,done:false,t:Date.now(),due:dr.d||'',time:dr.d?dr.h||'':''});save();render();$('addT').focus()};
+  const dsync=()=>{drafts[l.id]={d:$('addD').value,h:$('addH').value}};
+  $('addD').onchange=dsync;$('addH').onchange=dsync;
+  document.querySelectorAll('[data-qd]').forEach(b=>b.onclick=()=>{$('addD').value=addD(tdy(),+b.dataset.qd);dsync();$('addT').focus()});
   document.querySelectorAll('[data-np]').forEach(b=>b.onclick=()=>{l._pri=+b.dataset.np;const v=$('addT').value;save();render();$('addT').value=v;$('addT').focus()});
-  const it=id=>l.items.find(i=>i.id===id);
-  document.querySelectorAll('[data-ck]').forEach(b=>b.onclick=()=>{const i=it(b.dataset.ck);i.done=!i.done;save();render()});
-  document.querySelectorAll('[data-pri]').forEach(b=>b.onclick=()=>{const i=it(b.dataset.pri);i.pri=i.pri%4+1;save();render()});
-  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const idx=l.items.findIndex(i=>i.id===b.dataset.del);const [rm]=l.items.splice(idx,1);save();render();toast('Задачата е изтрита',()=>l.items.splice(idx,0,rm))});
-  document.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>editText(it(b.dataset.ed)));
+  bindRows();
   $('tDone')&&($('tDone').onclick=()=>{showDone[l.id]=!showDone[l.id];render()});
 }
 
-function editText(i){
-  ask('Промени задачата','',[{t:'Отказ',cls:'sec'},{t:'Запази',fn:()=>{const v=$('askIn').value.trim();if(v){i.text=v;save();render()}}}]);
-  $('askP').innerHTML=`<input class="in" id="askIn" style="width:100%" maxlength="200">`;
-  $('askIn').value=i.text;$('askIn').focus();
-  $('askIn').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('askA').lastElementChild.click()}};
+function bindRows(){
+  const f=k=>{const[a,b]=k.split('|'),l=get(a);return l?{l,i:l.items.find(x=>x.id===b)}:{}};
+  document.querySelectorAll('[data-ck]').forEach(b=>b.onclick=()=>{const{i}=f(b.dataset.ck);if(!i)return;i.done=!i.done;save();render()});
+  document.querySelectorAll('[data-pri]').forEach(b=>b.onclick=()=>{const{i}=f(b.dataset.pri);if(!i)return;i.pri=i.pri%4+1;save();render()});
+  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const{l,i}=f(b.dataset.del);if(!i)return;const idx=l.items.indexOf(i);l.items.splice(idx,1);save();render();toast('Задачата е изтрита',()=>l.items.splice(idx,0,i))});
+  document.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>{const{l,i}=f(b.dataset.ed);if(i)openEdit(l,i)});
 }
+
+/* ---------- edit dialog + calendar ---------- */
+let ed=null,ePri=2;
+function paintEP(){$('eP').innerHTML=[1,2,3,4].map(p=>`<button type="button" class="pc" data-ep="${p}" aria-pressed="${p===ePri}" style="${p===ePri?'background:'+PRI[p].c:''}"><b style="background:${PRI[p].c}"></b>${PRI[p].n}</button>`).join('');
+  $('eP').querySelectorAll('[data-ep]').forEach(b=>b.onclick=()=>{ePri=+b.dataset.ep;paintEP()})}
+function eHint(){
+  const d=$('eD').value,h=$('eH').value;$('eR').disabled=!h;
+  $('eHint').textContent=!d?'Избери дата, за да добавиш напомняне в календара.':
+    (!h?'Без час: събитието е за целия ден и напомня в 9:00 сутринта. ':'')+
+    (isIOS?'„Календар на телефона“ отваря събитието в Календар. Натисни „Добави“ там.':'Google Календар се отваря с попълнено събитие. Натисни „Запази“ там. Времето за напомняне се избира в самия Google Календар.');
+}
+function openEdit(l,i){
+  ed={l,i};ePri=i.pri;$('eT').value=i.text;$('eD').value=i.due||'';$('eH').value=i.time||'';$('eR').value=String(i.rem??15);
+  paintEP();eHint();
+  $('eG').className='btn '+(isIOS?'sec':'y');$('eI').className='btn '+(isIOS?'y':'sec');
+  $('dEdit').showModal();
+}
+$('eD').onchange=eHint;$('eH').onchange=eHint;$('eX').onclick=()=>{$('eD').value='';$('eH').value='';eHint()};
+function saveEdit(){
+  if(!ed)return null;const{i}=ed,v=$('eT').value.trim();
+  if(v)i.text=v;i.pri=ePri;i.due=$('eD').value||'';i.time=i.due?$('eH').value||'':'';i.rem=+$('eR').value;
+  save();return i;
+}
+$('fEdit').onsubmit=e=>{e.preventDefault();saveEdit();$('dEdit').close();render()};
+const stamp=(d,h)=>d.replace(/-/g,'')+(h?'T'+h.replace(':','')+'00':'');
+function endOf(d,h){const[y,m,dd]=d.split('-').map(Number);const[H,M]=h.split(':').map(Number);const x=new Date(y,m-1,dd,H,M+30);return [ymd(x),pad(x.getHours())+':'+pad(x.getMinutes())]}
+function calCheck(){const i=saveEdit();if(!i||!i.due){toast('Първо избери дата');return null}render();return i}
+$('eG').onclick=()=>{
+  const i=calCheck();if(!i)return;
+  const dates=i.time?stamp(i.due,i.time)+'/'+stamp(...endOf(i.due,i.time)):stamp(i.due)+'/'+stamp(addD(i.due,1));
+  const u='https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(i.text)+'&dates='+dates+'&details='+encodeURIComponent('От списък „'+ed.l.name+'“ в Чеклист');
+  const a=document.createElement('a');a.href=u;a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove();
+};
+const icsEsc=s=>String(s).replace(/\\/g,'\\\\').replace(/[;,]/g,m=>'\\'+m).replace(/\n/g,'\\n');
+$('eI').onclick=()=>{
+  const i=calCheck();if(!i)return;
+  const m=i.rem??15,trig=!i.time?'PT9H':m===0?'PT0M':m%1440===0?'-P'+m/1440+'D':m%60===0?'-PT'+m/60+'H':'-PT'+m+'M';
+  const now=new Date(),z=now.getUTCFullYear()+pad(now.getUTCMonth()+1)+pad(now.getUTCDate())+'T'+pad(now.getUTCHours())+pad(now.getUTCMinutes())+pad(now.getUTCSeconds())+'Z';
+  const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Checklist//BG','CALSCALE:GREGORIAN','BEGIN:VEVENT','UID:'+i.id+'@checklist','DTSTAMP:'+z,
+    i.time?'DTSTART:'+stamp(i.due,i.time):'DTSTART;VALUE=DATE:'+stamp(i.due),
+    i.time?'DTEND:'+stamp(...endOf(i.due,i.time)):'DTEND;VALUE=DATE:'+stamp(addD(i.due,1)),
+    'SUMMARY:'+icsEsc(i.text),'DESCRIPTION:'+icsEsc('От списък „'+ed.l.name+'“ в Чеклист'),
+    'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsEsc(i.text),'TRIGGER:'+trig,'END:VALARM','END:VEVENT','END:VCALENDAR'];
+  const ics=L.join('\r\n');
+  if(isIOS){location.href='data:text/calendar;charset=utf-8,'+encodeURIComponent(ics);return}
+  const url=URL.createObjectURL(new Blob([ics],{type:'text/calendar'}));
+  const a=document.createElement('a');a.href=url;a.download=(i.text.slice(0,40).replace(/[\\/:*?"<>|]/g,'')||'zadacha')+'.ics';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),5000);
+  toast('Файлът е свален. Отвори го, за да влезе в календара.');
+};
+
+/* ---------- week view ---------- */
+let weekOff=0;
+const WD=['Пн','Вт','Ср','Чт','Пт','Сб','Нд'];
+function weekStart(off){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7+off*7);return ymd(d)}
+function weekStrip(off,link){
+  const st=weekStart(off),t=tdy(),items=allItems().filter(x=>!x.i.done&&x.i.due);
+  return `<div class="wk">${WD.map((w,n)=>{const d=addD(st,n),c=items.filter(x=>x.i.due===d).length,late=d<t&&c;
+    return `<${link?'button':'div'} class="wd ${d===t?'td':''} ${late?'late':''}" ${link?`data-day="${d}"`:''}><span class="a">${w}</span><span class="b">${pd(d).getDate()}</span><span class="c">${c?c:''}</span></${link?'button':'div'}>`}).join('')}</div>`;
+}
+function renderWeek(){
+  document.title='Седмица · Чеклист';
+  const st=weekStart(weekOff),en=addD(st,6),t=tdy(),all=allItems();
+  const fm=d=>pd(d).toLocaleDateString('bg-BG',{day:'numeric',month:'long'});
+  const late=weekOff===0?all.filter(x=>!x.i.done&&x.i.due&&x.i.due<st):[];
+  const byTime=(a,b)=>(a.i.done-b.i.done)||((a.i.time||'99')<(b.i.time||'99')?-1:1)||(a.i.pri-b.i.pri);
+  const label=weekOff===0?'Тази седмица':weekOff===1?'Следващата седмица':weekOff===-1?'Миналата седмица':'Седмица';
+  let html=`<header><div class="wrap">
+    <button class="hb" id="bBack" aria-label="Назад">${IC.back}</button>
+    <div style="flex:1"><h1 style="font-size:24px">${label}</h1><p class="sub">${fm(st)} – ${fm(en)}</p></div>
+    <button class="hb" id="wPrev" aria-label="Предишна седмица">${IC.back}</button>
+    <button class="hb" id="wNext" aria-label="Следваща седмица" style="transform:scaleX(-1)">${IC.back}</button>
+  </div></header><main class="wrap"><div style="margin-top:14px">${weekStrip(weekOff,true)}</div>`;
+  if(late.length)html+=`<div class="dayh"><h2 style="color:var(--p1)">Просрочени отпреди <small>${late.length}</small></h2></div><ul class="items">${late.sort((a,b)=>a.i.due<b.i.due?-1:1).map(x=>itemRow(x.i,x.l,true)).join('')}</ul>`;
+  for(let n=0;n<7;n++){
+    const d=addD(st,n),its=all.filter(x=>x.i.due===d).sort(byTime);
+    const name=pd(d).toLocaleDateString('bg-BG',{weekday:'long'});
+    html+=`<div class="dayh" id="d-${d}"><h2>${d===t?'Днес':name[0].toUpperCase()+name.slice(1)} <small>${fm(d)}</small></h2><button class="btn ghost" data-addday="${d}">+ Добави</button></div>
+      ${its.length?`<ul class="items">${its.map(x=>itemRow(x.i,x.l,true)).join('')}</ul>`:'<p class="none">Нищо планирано</p>'}`;
+  }
+  html+=`<p class="note">Тук се виждат задачите с дата от всички списъци. Докосни задача, за да смениш датата или да добавиш напомняне в календара.</p></main>`;
+  $('app').innerHTML=html;
+  $('bBack').onclick=()=>{location.hash=''};
+  $('wPrev').onclick=()=>{weekOff--;render();scrollTo(0,0)};$('wNext').onclick=()=>{weekOff++;render();scrollTo(0,0)};
+  document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>document.getElementById('d-'+b.dataset.day)?.scrollIntoView({behavior:'smooth',block:'start'}));
+  document.querySelectorAll('[data-addday]').forEach(b=>b.onclick=()=>openDay(b.dataset.addday));
+  bindRows();
+}
+let dayFor='';
+function openDay(d){
+  dayFor=d;const tl=S.lists.filter(l=>l.type!=='event'),ev=S.lists.filter(l=>l.type==='event');
+  $('dayT').textContent='Задача за '+pd(d).toLocaleDateString('bg-BG',{weekday:'long',day:'numeric',month:'long'});
+  $('dayN').value='';$('dayH').value='';
+  $('dayL').innerHTML=(tl.length?'':'<option value="">Нов списък „Задачи“</option>')+[...tl,...ev].map(l=>`<option value="${l.id}">${esc(l.name)}</option>`).join('');
+  $('dDay').showModal();$('dayN').focus();
+}
+$('fDay').onsubmit=e=>{e.preventDefault();const v=$('dayN').value.trim();if(!v)return;
+  let l=get($('dayL').value);
+  if(!l){l={id:uid(),name:'Задачи',type:'tasks',items:[],created:Date.now()};S.lists.push(l)}
+  l.items.push({id:uid(),text:v,pri:2,done:false,t:Date.now(),due:dayFor,time:$('dayH').value||''});
+  save();$('dDay').close();render();toast('Добавено в „'+l.name+'“')};
 
 function renderList(l){
   document.title=l.name+' · Чеклист';
@@ -418,14 +596,14 @@ function createList(type,name){
 const b64e=s=>{const b=new TextEncoder().encode(s);let bin='';b.forEach(x=>bin+=String.fromCharCode(x));return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const b64d=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');const bin=atob(s);return new TextDecoder().decode(Uint8Array.from(bin,c=>c.charCodeAt(0)))};
 function packList(l){
-  const o={v:1,id:l.id,n:l.name,y:l.type==='event'?'e':'t',i:l.items.map(i=>[i.text,i.pri,i.done?1:0])};
+  const o={v:1,id:l.id,n:l.name,y:l.type==='event'?'e':'t',i:l.items.map(i=>{const a=[i.text,i.pri,i.done?1:0];if(i.due)a.push(i.due,i.time||'');return a})};
   if(l.type==='event'){o.k=(l.kids||[]).map(k=>[k.name,k.g,k.gift?1:0]);o.g=[l.gifts?.m||'',l.gifts?.f||'',+l.gifts?.spare||0];o.d=l.date||'';o.p=l.place||''}
   return b64e(JSON.stringify(o));
 }
 function unpack(code){
   const o=JSON.parse(b64d(code));if(!o||o.v!==1||typeof o.n!=='string')throw 0;
   const l={id:String(o.id||uid()).replace(/[^a-z0-9]/g,'')||uid(),name:o.n.slice(0,80),type:o.y==='e'?'event':'tasks',created:Date.now(),
-    items:(o.i||[]).map((x,n)=>({id:uid(),text:String(x[0]).slice(0,200),pri:[1,2,3,4].includes(x[1])?x[1]:2,done:!!x[2],t:Date.now()+n}))};
+    items:(o.i||[]).map((x,n)=>({id:uid(),text:String(x[0]).slice(0,200),pri:[1,2,3,4].includes(x[1])?x[1]:2,done:!!x[2],t:Date.now()+n,due:/^\d{4}-\d{2}-\d{2}$/.test(x[3])?x[3]:'',time:/^\d{2}:\d{2}$/.test(x[4])&&x[3]?x[4]:''}))};
   if(l.type==='event'){l.kids=(o.k||[]).map(x=>({id:uid(),name:String(x[0]).slice(0,60),g:x[1]==='f'?'f':'m',gift:!!x[2]}));
     const g=o.g||[];l.gifts={m:String(g[0]||''),f:String(g[1]||''),spare:+g[2]||0};l.date=String(o.d||'');l.place=String(o.p||'')}
   return l;
@@ -443,7 +621,7 @@ function shareText(l){
     if(s.kids){L.push('');l.kids.forEach(k=>L.push(`${k.g==='m'?'👦':'👧'} ${k.name}${k.gift?' ✓':''}`))}
     if(l.items.length)L.push('','Задачи:');
   }else L.push('');
-  sortItems(l.items).forEach(i=>L.push(`${i.done?'✅':'⬜'} ${i.text}${i.pri<=2&&!i.done?' ('+PRI[i.pri].n+')':''}`));
+  sortItems(l.items).forEach(i=>L.push(`${i.done?'✅':'⬜'} ${i.text}${i.due?' – '+dueText(i):''}${i.pri<=2&&!i.done?' ('+PRI[i.pri].n+')':''}`));
   const code=packList(l);
   const hosted=!inFrame&&/^https?:$/.test(location.protocol);
   L.push('','— Отвори в приложението Чеклист —');
